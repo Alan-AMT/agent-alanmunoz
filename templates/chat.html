@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ title }}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            banorte: {
+              DEFAULT: "#EB0029",
+              600: "#C4001F",
+              700: "#A00019",
+            },
+          },
+          keyframes: {
+            dotPulse: {
+              "0%, 80%, 100%": { transform: "scale(0.6)", opacity: "0.4" },
+              "40%": { transform: "scale(1)", opacity: "1" },
+            },
+          },
+          animation: {
+            "dot-pulse": "dotPulse 1.2s ease-in-out infinite",
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body { background: #0a0a0a; }
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-thumb { background: #262626; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #404040; }
+    .status-enter { animation: fadeSlide 200ms ease-out; }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-neutral-950 text-neutral-100 antialiased">
+  <main class="mx-auto flex min-h-screen max-w-2xl flex-col px-4 py-6">
+    <header class="mb-4 flex items-center gap-3">
+      <span class="inline-block h-8 w-1 rounded-full bg-banorte"></span>
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-white">{{ title }}</h1>
+        <p class="text-sm text-neutral-400">Envía un mensaje al harness.</p>
+      </div>
+    </header>
+
+    <section
+      id="messages"
+      class="mb-4 flex-1 space-y-3 overflow-y-auto rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 shadow-inner"
+      aria-live="polite"
+    >
+      <div id="welcome" class="flex h-full flex-col items-center justify-center gap-4 py-8 text-center">
+        <p class="text-sm text-neutral-400">¿En qué te puedo ayudar hoy?</p>
+        <div id="suggestions" class="flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            class="suggestion rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 transition hover:border-banorte hover:text-banorte"
+          >
+            ¿Cuáles fueron los ingresos del último año?
+          </button>
+          <button
+            type="button"
+            class="suggestion rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 transition hover:border-banorte hover:text-banorte"
+          >
+            ¿Qué utilidad neta reportaron en el último trimestre?
+          </button>
+          <button
+            type="button"
+            class="suggestion rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 transition hover:border-banorte hover:text-banorte"
+          >
+            Resume los principales riesgos del reporte más reciente
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <form id="chat-form" class="flex gap-2">
+      <input
+        id="message-input"
+        type="text"
+        name="message"
+        autocomplete="off"
+        required
+        placeholder="Escribe un mensaje…"
+        class="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder-neutral-500 shadow-inner focus:border-banorte focus:outline-none focus:ring-1 focus:ring-banorte"
+      />
+      <button
+        id="send-btn"
+        type="submit"
+        class="rounded-lg bg-banorte px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-banorte-600 focus:outline-none focus:ring-2 focus:ring-banorte focus:ring-offset-2 focus:ring-offset-neutral-950 disabled:cursor-not-allowed disabled:bg-neutral-700"
+      >
+        Enviar
+      </button>
+    </form>
+  </main>
+
+  <script>
+    (() => {
+      const form = document.getElementById("chat-form");
+      const input = document.getElementById("message-input");
+      const sendBtn = document.getElementById("send-btn");
+      const messages = document.getElementById("messages");
+      const welcome = document.getElementById("welcome");
+      let sessionId = null;
+
+      const STAGE_STYLES = {
+        input_guardrail: { color: "text-neutral-300", dot: "bg-neutral-400" },
+        agent: { color: "text-neutral-300", dot: "bg-neutral-400" },
+        rag: { color: "text-banorte", dot: "bg-banorte" },
+        rag_done: { color: "text-neutral-400", dot: "bg-neutral-500" },
+        rag_error: { color: "text-red-400", dot: "bg-red-500" },
+        output_guardrail: { color: "text-neutral-300", dot: "bg-neutral-400" },
+        blocked_input: { color: "text-amber-400", dot: "bg-amber-500" },
+        blocked_output: { color: "text-amber-400", dot: "bg-amber-500" },
+      };
+
+      const appendUser = (content) => {
+        if (welcome && welcome.isConnected) welcome.remove();
+        const wrapper = document.createElement("div");
+        wrapper.className = "flex justify-end";
+        const bubble = document.createElement("div");
+        bubble.className =
+          "max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-banorte px-3.5 py-2 text-sm text-white shadow-sm";
+        bubble.textContent = content;
+        wrapper.appendChild(bubble);
+        messages.appendChild(wrapper);
+        messages.scrollTop = messages.scrollHeight;
+      };
+
+      const appendError = (content) => {
+        if (welcome && welcome.isConnected) welcome.remove();
+        const wrapper = document.createElement("div");
+        wrapper.className = "flex justify-start";
+        const bubble = document.createElement("div");
+        bubble.className =
+          "max-w-[80%] whitespace-pre-wrap rounded-2xl border border-red-900 bg-red-950/60 px-3.5 py-2 text-sm text-red-200 shadow-sm";
+        bubble.textContent = content;
+        wrapper.appendChild(bubble);
+        messages.appendChild(wrapper);
+        messages.scrollTop = messages.scrollHeight;
+      };
+
+      const createStatusBubble = () => {
+        if (welcome && welcome.isConnected) welcome.remove();
+        const wrapper = document.createElement("div");
+        wrapper.className = "flex justify-start status-enter";
+        const bubble = document.createElement("div");
+        bubble.className =
+          "flex max-w-[85%] items-center gap-2.5 rounded-2xl rounded-bl-sm border border-neutral-800 bg-neutral-900 px-3.5 py-2 text-sm text-neutral-300 shadow-sm";
+
+        const dots = document.createElement("span");
+        dots.className = "inline-flex items-center gap-1";
+        for (let i = 0; i < 3; i++) {
+          const d = document.createElement("span");
+          d.className = "h-1.5 w-1.5 rounded-full bg-neutral-400 animate-dot-pulse";
+          d.style.animationDelay = `${i * 160}ms`;
+          dots.appendChild(d);
+        }
+
+        const label = document.createElement("span");
+        label.className = "leading-relaxed";
+        label.textContent = "Preparando…";
+
+        bubble.appendChild(dots);
+        bubble.appendChild(label);
+        wrapper.appendChild(bubble);
+        messages.appendChild(wrapper);
+        messages.scrollTop = messages.scrollHeight;
+        return { wrapper, bubble, dots, label };
+      };
+
+      const setStatus = (statusEl, stage, text) => {
+        if (!statusEl) return;
+        statusEl.label.textContent = text || "Procesando…";
+        const style = STAGE_STYLES[stage];
+        statusEl.bubble.classList.remove(
+          "text-neutral-300", "text-neutral-400", "text-banorte",
+          "text-amber-400", "text-red-400"
+        );
+        statusEl.bubble.classList.add(style?.color || "text-neutral-300");
+        for (const d of statusEl.dots.children) {
+          d.classList.remove(
+            "bg-neutral-400", "bg-neutral-500", "bg-banorte",
+            "bg-amber-500", "bg-red-500"
+          );
+          d.classList.add(style?.dot || "bg-neutral-400");
+        }
+        statusEl.wrapper.classList.remove("status-enter");
+        void statusEl.wrapper.offsetWidth;
+        statusEl.wrapper.classList.add("status-enter");
+      };
+
+      const swapToAssistant = (statusEl) => {
+        if (!statusEl) return null;
+        statusEl.bubble.innerHTML = "";
+        statusEl.bubble.className =
+          "max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-bl-sm bg-neutral-800 px-3.5 py-2 text-sm text-neutral-100 shadow-sm";
+        const cursor = document.createElement("span");
+        cursor.className = "ml-0.5 inline-block h-4 w-1.5 -mb-0.5 align-middle bg-banorte animate-pulse";
+        statusEl.bubble.appendChild(cursor);
+        return { bubble: statusEl.bubble, cursor };
+      };
+
+      const parseSSE = (buffer) => {
+        const events = [];
+        const parts = buffer.split(/\n\n/);
+        const remainder = parts.pop() || "";
+        for (const block of parts) {
+          const lines = block.split("\n");
+          const dataLines = [];
+          for (const line of lines) {
+            if (line.startsWith("data:")) {
+              dataLines.push(line.slice(5).trimStart());
+            }
+          }
+          if (dataLines.length === 0) continue;
+          try {
+            events.push(JSON.parse(dataLines.join("\n")));
+          } catch (e) {
+            console.warn("SSE parse error", e, dataLines.join("\n"));
+          }
+        }
+        return { events, remainder };
+      };
+
+      const streamMessage = async (message) => {
+        appendUser(message);
+        const statusEl = createStatusBubble();
+        setStatus(statusEl, "input_guardrail", "Preparando la consulta…");
+
+        let assistant = null;
+
+        try {
+          const res = await fetch("/chat/stream", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
+            body: JSON.stringify({ message, session_id: sessionId }),
+          });
+          if (!res.ok || !res.body) {
+            const detail = await res.json().catch(() => ({}));
+            throw new Error(detail.detail || `HTTP ${res.status}`);
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder("utf-8");
+          let buffer = "";
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const parsed = parseSSE(buffer);
+            buffer = parsed.remainder;
+
+            for (const evt of parsed.events) {
+              if (evt.type === "status") {
+                if (evt.stage === "generating") {
+                  assistant = swapToAssistant(statusEl);
+                } else {
+                  setStatus(statusEl, evt.stage, evt.label || "Procesando…");
+                }
+              } else if (evt.type === "delta") {
+                if (!assistant) assistant = swapToAssistant(statusEl);
+                if (assistant.cursor) {
+                  assistant.bubble.insertBefore(
+                    document.createTextNode(evt.content ?? ""),
+                    assistant.cursor
+                  );
+                } else {
+                  assistant.bubble.appendChild(
+                    document.createTextNode(evt.content ?? "")
+                  );
+                }
+                messages.scrollTop = messages.scrollHeight;
+              } else if (evt.type === "done") {
+                sessionId = evt.session_id ?? sessionId;
+                if (assistant && assistant.cursor) {
+                  assistant.cursor.remove();
+                  assistant.cursor = null;
+                }
+              } else if (evt.type === "error") {
+                throw new Error(evt.message || "Error en el stream");
+              }
+            }
+          }
+
+          if (assistant && assistant.cursor) {
+            assistant.cursor.remove();
+          }
+          if (!assistant && statusEl.wrapper.isConnected) {
+            statusEl.wrapper.remove();
+          }
+        } catch (err) {
+          if (statusEl.wrapper.isConnected) statusEl.wrapper.remove();
+          appendError(err.message || "Error de red");
+        }
+      };
+
+      const sendMessage = async (message) => {
+        const text = (message ?? "").trim();
+        if (!text || sendBtn.disabled) return;
+        input.value = "";
+        sendBtn.disabled = true;
+        try {
+          await streamMessage(text);
+        } finally {
+          sendBtn.disabled = false;
+          input.focus();
+        }
+      };
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        sendMessage(input.value);
+      });
+
+      document.querySelectorAll(".suggestion").forEach((btn) => {
+        btn.addEventListener("click", () => sendMessage(btn.textContent));
+      });
+    })();
+  </script>
+</body>
+</html>

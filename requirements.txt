@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+pydantic
+python-dotenv
+jinja2
+google-genai
+llama-index-core
+llama-index-embeddings-google-genai
+llama-index-vector-stores-pinecone
+llama-index-llms-google-genai
+pinecone
+pypdf
+pandas
